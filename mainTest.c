@@ -7,7 +7,8 @@
  *
  * Fluxo geral:
  *   1. Lê uma imagem PGM (45x45) passada pela linha de comando.
- *   2. Aplica o guidedFilterSelf com os parâmetros radius e eps.
+ *   2. Aplica o guidedFilterSelf com os parâmetros radius e eps,
+ *      medindo o tempo de execução apenas do filtro.
  *   3. Grava a imagem filtrada em PGM (P2) na mesma pasta do executável.
  *
  * Uso:
@@ -20,6 +21,8 @@
 #include <windows.h>   /* GetModuleFileNameA e MAX_PATH (específicos do Windows) */
 
 #include "common.h"    /* MAX_ROWS, MAX_COLS e MAX_PIXELS */
+
+#define REPETICOES 200 /* quantas vezes o filtro é executado na medição de tempo */
 
 /* Funções já existentes no seu projeto (implementadas em inout.c) */
 
@@ -83,10 +86,8 @@ int main(int argc, char *argv[])
     }
 
     /* Lê o PGM para o buffer input e obtém as dimensões.
-       Obs.: ReadPGM já fecha o arquivo internamente, então o fclose
-       abaixo é redundante (fechamento duplo do mesmo FILE*). */
+       Obs.: ReadPGM já fecha o arquivo internamente. */
     ReadPGM(fp, input, &rows, &cols);
-    fclose(fp);
 
     /* Verifica o tamanho: este teste só aceita imagens 45x45
        (compatível com MAX_ROWS/MAX_COLS definidos em common.h) */
@@ -100,19 +101,34 @@ int main(int argc, char *argv[])
     printf("Radius: %d\n", radius);
     printf("Eps: %.4f\n", eps);
 
-    /* Aplica o self-guided filter: input é filtrada e o resultado vai para output.
-       Retorno diferente de zero indica falha (parâmetros inválidos, por exemplo). */
-    if (guidedFilterSelf(
-            input,
-            output,
-            radius,
-            eps,
-            rows,
-            cols) != 0) {
+    /* Aplica o self-guided filter várias vezes e mede apenas o tempo do
+       algoritmo: leitura, escrita de arquivo e printf ficam fora da medição.
+       Cada repetição filtra a mesma input e sobrescreve output. */
+    LARGE_INTEGER freq, inicio, fim;
+    double total = 0.0, menor = 1e30, maior = 0.0;
 
-        printf("Erro no Guided Filter.\n");
-        return 1;
+    QueryPerformanceFrequency(&freq);   /* contagens do cronômetro por segundo */
+
+    for (int i = 0; i < REPETICOES; i++) {
+        QueryPerformanceCounter(&inicio);
+        int status = guidedFilterSelf(input, output, radius, eps, rows, cols);
+        QueryPerformanceCounter(&fim);
+
+        /* Retorno diferente de zero indica falha (parâmetros inválidos, por exemplo). */
+        if (status != 0) {
+            printf("Erro no Guided Filter.\n");
+            return 1;
+        }
+
+        double ms = (fim.QuadPart - inicio.QuadPart) * 1000.0 / freq.QuadPart;
+        total += ms;
+        if (ms < menor) menor = ms;
+        if (ms > maior) maior = ms;
     }
+
+    printf("Tempo do filtro (%d repeticoes):\n", REPETICOES);
+    printf("Media: %.3f ms | Min: %.3f ms | Max: %.3f ms\n",
+           total / REPETICOES, menor, maior);
 
     /* Descobre a pasta do .exe: obtém o caminho completo do executável
        (independe do diretório de trabalho atual) */
