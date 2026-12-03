@@ -22,4 +22,13 @@
 /* Total máximo de pixels; define o tamanho dos buffers estáticos */
 #define MAX_PIXELS (MAX_ROWS * MAX_COLS)
 
+/* Dimensões da imagem base armazenada na Flash (image_flash.c) */
+#define IMG_ROWS   512
+#define IMG_COLS   512
+#define IMG_PIXELS (IMG_ROWS * IMG_COLS)
+
+/* Lado do bloco quadrado entregue ao filtro por main.c.
+   Deve ser menor ou igual a MAX_ROWS e MAX_COLS. */
+#define BLOCK_SIZE 35
+
 #endif

@@ -33,12 +33,12 @@ O filtro segue a formulação de He, Sun e Tang (ECCV 2010). Nesta versão C, a 
 
 ### Exemplo com imagem embutida
 
-`main.c` processa a matriz `image_flash` com raio 2 e `eps` igual a `0.01`. O resultado permanece no vetor `output`; este exemplo não lê argumentos, não lê PGM e não grava arquivo.
+`main.c` processa a matriz `image_flash` (`images/lena.pgm`, 512×512) em blocos de 35×35 (`BLOCK_SIZE` em `common.h`), com raio 2 e `eps` igual a `0.01`. Cada bloco inclui uma margem de `2 * radius` pixels, e apenas o miolo é copiado para `output`. No Windows, o resultado é gravado em `resultado_lena_blocos.pgm`; em outros alvos, permanece no vetor `output`.
 
-Compile incluindo `image_flash.c`, que fornece os dados referenciados por `main.c`:
+Compile incluindo `image_flash.c`, que fornece os dados, e `inout.c`, usado para gravar o resultado no PC:
 
 ```powershell
-gcc -std=c11 -O2 -Wall -Wextra main.c filter.c image_flash.c -o guided_filter.exe
+gcc -std=c11 -O2 -Wall -Wextra main.c filter.c image_flash.c inout.c -o guided_filter.exe
 ```
 
 O projeto Visual Studio `testing.vcxproj` lista `main.c`, `filter.c` e `inout.c`, mas não lista `image_flash.c`. Para usá-lo com o exemplo de imagem embutida, inclua `image_flash.c` no projeto.
