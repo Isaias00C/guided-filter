@@ -16,6 +16,7 @@
 #ifdef _WIN32
 #include <stdio.h>
 #include <windows.h>    /* QueryPerformanceCounter */
+#include <psapi.h>      /* GetProcessMemoryInfo (compilar com -lpsapi) */
 /* Implementada em inout.c; usada só no teste no PC */
 void WritePGM(int rows, int cols,
               unsigned char *input,
@@ -26,12 +27,12 @@ void WritePGM(int rows, int cols,
 int guidedFilterSelf(const uint8_t *src,
                      uint8_t *dest,
                      int radius,
-                     double eps,
+                     float eps,
                      int rows,
                      int cols);
 
 #define RADIUS 2
-#define EPS    0.01     /* no domínio normalizado [0,1] */
+#define EPS    0.01f    /* no domínio normalizado [0,1] */
 
 /*
  * Cada pixel de saída depende de vizinhos a até 2*RADIUS de distância
@@ -123,6 +124,13 @@ static int filterImageInBlocks(void)
             /* 2. Filtra somente o bloco. No PC, cronometra apenas esta
                   chamada: as cópias dos passos 1 e 3 ficam de fora. */
 #ifdef _WIN32
+            /* Aquecimento: antes da primeira medição, filtra o primeiro
+               bloco uma vez sem cronometrar */
+            if (time_blocks == 0 &&
+                guidedFilterSelf(block_in, block_out, RADIUS, EPS,
+                                 BLOCK_SIZE, BLOCK_SIZE) != 0)
+                return -1;
+
             LARGE_INTEGER start, end;
             QueryPerformanceCounter(&start);    /* INÍCIO da contagem */
 #endif
@@ -162,8 +170,9 @@ int main(void)
 #ifdef _WIN32
     printf("guidedFilterSelf em um bloco %dx%d (%d blocos medidos):\n",
            BLOCK_SIZE, BLOCK_SIZE, time_blocks);
-    printf("Media: %.3f ms | Min: %.3f ms | Max: %.3f ms\n",
-           time_total / time_blocks, time_min, time_max);
+    /* O texto "Tempo medio" é lido pelo benchmark.ps1 */
+    printf("Tempo medio por bloco: %.4f ms\n", time_total / time_blocks);
+    printf("Min: %.4f ms | Max: %.4f ms\n", time_min, time_max);
     printf("Soma de todos os blocos: %.3f ms\n", time_total);
 
     /* Teste no PC: grava o resultado para conferência visual */
@@ -178,6 +187,17 @@ int main(void)
         WritePGM(IMG_ROWS, IMG_COLS, &output[0][0], &output[0][0], fp);
         fclose(fp);
         printf("Resultado salvo em resultado_lena_blocos.pgm\n");
+    }
+
+    /* Pico de RAM do processo inteiro, não apenas do filtro */
+    {
+        PROCESS_MEMORY_COUNTERS pmc;
+
+        if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+            printf("Pico de RAM do processo (Windows): %.2f KB (%zu bytes)\n",
+                   pmc.PeakWorkingSetSize / 1024.0,
+                   (size_t)pmc.PeakWorkingSetSize);
+        }
     }
 #endif
 

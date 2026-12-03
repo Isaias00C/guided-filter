@@ -13,6 +13,7 @@ O filtro segue a formulação de He, Sun e Tang (ECCV 2010). Nesta versão C, a 
 | `common.h` | Limites estáticos de imagem: 45 linhas por 45 colunas. |
 | `image_flash.c`, `image_flash.h` | Dados da imagem de demonstração e declaração do vetor que representa a memória Flash. |
 | `mainTest.c` | Aplicativo de console para ler uma imagem PGM, filtrá-la e gravar outra PGM. Usa APIs do Windows. |
+| `benchmark.ps1` | Executa um programa de teste várias vezes e resume o tempo e o pico de RAM. |
 | `inout.c` | Leitura e gravação de PGM nos formatos P2 (ASCII) e P5 (binário). |
 | `conversao.py` | Redimensiona as 12 imagens PGM para 45×45 e cria cópias ASCII com sufixo `_ascii`. |
 | `visualizador.py` | Aplica o Guided Filter do OpenCV às imagens e exibe comparações com detecção de bordas Canny. |
@@ -38,7 +39,7 @@ O filtro segue a formulação de He, Sun e Tang (ECCV 2010). Nesta versão C, a 
 Compile incluindo `image_flash.c`, que fornece os dados, e `inout.c`, usado para gravar o resultado no PC:
 
 ```powershell
-gcc -std=c11 -O2 -Wall -Wextra main.c filter.c image_flash.c inout.c -o guided_filter.exe
+gcc -std=c11 -O2 -Wall -Wextra main.c filter.c image_flash.c inout.c -o guided_filter.exe -lpsapi
 ```
 
 O projeto Visual Studio `testing.vcxproj` lista `main.c`, `filter.c` e `inout.c`, mas não lista `image_flash.c`. Para usá-lo com o exemplo de imagem embutida, inclua `image_flash.c` no projeto.
@@ -50,13 +51,21 @@ O projeto Visual Studio `testing.vcxproj` lista `main.c`, `filter.c` e `inout.c`
 Compile:
 
 ```powershell
-gcc -std=c11 -O2 -Wall mainTest.c filter.c inout.c -o guided_filter_pgm.exe
+gcc -std=c11 -O2 -Wall mainTest.c filter.c inout.c -o guided_filter_pgm.exe -lpsapi
 ```
 
 Execute, por exemplo, a partir da raiz do repositório:
 
 ```powershell
 .\guided_filter_pgm.exe images\imagem01_ascii.pgm resultado01.pgm
+```
+
+No Windows, os dois programas fazem uma execução de aquecimento, medem o tempo do filtro com `QueryPerformanceCounter` e mostram o pico de RAM do processo (por isso o `-lpsapi`). O filtro faz os cálculos em `float`.
+
+Para repetir o executável várias vezes e resumir tempo e RAM:
+
+```powershell
+.\benchmark.ps1 -exe .\guided_filter_pgm.exe -iteracoes 100
 ```
 
 O leitor PGM também aceita P5. A entrada precisa ser em escala de cinza e respeitar os limites de tamanho; para o executável de teste, as dimensões devem ser exatamente 45×45.

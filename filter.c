@@ -20,7 +20,7 @@ static int reflectIndex(int index, int length)
 int guidedFilterSelf(const uint8_t *src,
                      uint8_t *dest,
                      int radius,
-                     double eps,
+                     float eps,
                      int rows,
                      int cols)
 {
@@ -51,7 +51,7 @@ int guidedFilterSelf(const uint8_t *src,
      * Como agora trabalhamos diretamente em
      * pixels [0,255], transformamos epsilon.
      */
-    double eps8 = eps * 255.0f * 255.0f;
+    float eps8 = eps * 255.0f * 255.0f;
 
 
     /*
@@ -61,8 +61,8 @@ int guidedFilterSelf(const uint8_t *src,
 
         for (x = 0; x < cols; x++) {
 
-            double sum_a = 0.0f;
-            double sum_b = 0.0f;
+            float sum_a = 0.0f;
+            float sum_b = 0.0f;
             uint32_t window_count = 0;
 
 
@@ -124,8 +124,8 @@ int guidedFilterSelf(const uint8_t *src,
                      *
                      * mu = sum(I) / N
                      */
-                    double mean =
-                        (double)sum / (double)count;
+                    float mean =
+                        (float)sum / (float)count;
 
 
                     /*
@@ -133,8 +133,8 @@ int guidedFilterSelf(const uint8_t *src,
                      *
                      * var(I) = E(I²) - E(I)²
                      */
-                    double variance =
-                        ((double)sum_sq / (double)count)
+                    float variance =
+                        ((float)sum_sq / (float)count)
                         - (mean * mean);
 
 
@@ -152,7 +152,7 @@ int guidedFilterSelf(const uint8_t *src,
                      *
                      * a = var / (var + eps)
                      */
-                    double a =
+                    float a =
                         variance /
                         (variance + eps8);
 
@@ -162,7 +162,7 @@ int guidedFilterSelf(const uint8_t *src,
                      *
                      * b = mean * (1 - a)
                      */
-                    double b =
+                    float b =
                         mean * (1.0f - a);
 
 
@@ -180,11 +180,11 @@ int guidedFilterSelf(const uint8_t *src,
             /*
              * Média dos coeficientes das janelas.
              */
-            double mean_a =
-                sum_a / (double)window_count;
+            float mean_a =
+                sum_a / (float)window_count;
 
-            double mean_b =
-                sum_b / (double)window_count;
+            float mean_b =
+                sum_b / (float)window_count;
 
 
             /*
@@ -192,9 +192,9 @@ int guidedFilterSelf(const uint8_t *src,
              *
              * q = mean_a * I + mean_b
              */
-            double result =
+            float result =
                 mean_a *
-                (double)src[y * cols + x]
+                (float)src[y * cols + x]
                 + mean_b;
 
 

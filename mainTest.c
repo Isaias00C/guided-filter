@@ -8,8 +8,9 @@
  * Fluxo geral:
  *   1. Lê uma imagem PGM (45x45) passada pela linha de comando.
  *   2. Aplica o guidedFilterSelf com os parâmetros radius e eps,
- *      medindo o tempo de execução apenas do filtro.
+ *      medindo o tempo de execução apenas do filtro (após um aquecimento).
  *   3. Grava a imagem filtrada em PGM (P2) na mesma pasta do executável.
+ *   4. Mostra o pico de RAM do processo.
  *
  * Uso:
  *   programa.exe <imagem_entrada.pgm> <imagem_saida.pgm>
@@ -19,6 +20,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <windows.h>   /* GetModuleFileNameA e MAX_PATH (específicos do Windows) */
+#include <psapi.h>     /* GetProcessMemoryInfo (compilar com -lpsapi) */
 
 #include "common.h"    /* MAX_ROWS, MAX_COLS e MAX_PIXELS */
 
@@ -47,7 +49,7 @@ void WritePGM(int rows, int cols,
 int guidedFilterSelf(const uint8_t *src,
                      uint8_t *dest,
                      int radius,
-                     double eps,
+                     float eps,
                      int rows,
                      int cols);
 
@@ -58,7 +60,7 @@ int main(int argc, char *argv[])
 
     /* Parâmetros do filtro (fixos neste teste) */
     int radius = 2;        /* janela de 5x5 pixels */
-    double eps = 0.04f;    /* regularização; imagem é normalizada internamente pelo filtro */
+    float eps = 0.04f;     /* regularização; imagem é normalizada internamente pelo filtro */
 
     /* Buffers estáticos (sem malloc), dimensionados pelos limites de common.h.
        Ficam em memória estática para não estourar a pilha. */
@@ -109,6 +111,13 @@ int main(int argc, char *argv[])
 
     QueryPerformanceFrequency(&freq);   /* contagens do cronômetro por segundo */
 
+    /* Aquecimento: uma execução fora da medição, para carregar código e
+       dados no cache antes de cronometrar */
+    if (guidedFilterSelf(input, output, radius, eps, rows, cols) != 0) {
+        printf("Erro no Guided Filter.\n");
+        return 1;
+    }
+
     for (int i = 0; i < REPETICOES; i++) {
         QueryPerformanceCounter(&inicio);
         int status = guidedFilterSelf(input, output, radius, eps, rows, cols);
@@ -126,9 +135,10 @@ int main(int argc, char *argv[])
         if (ms > maior) maior = ms;
     }
 
-    printf("Tempo do filtro (%d repeticoes):\n", REPETICOES);
-    printf("Media: %.3f ms | Min: %.3f ms | Max: %.3f ms\n",
-           total / REPETICOES, menor, maior);
+    /* O texto "Tempo medio" é lido pelo benchmark.ps1 */
+    printf("Tempo medio do filtro (%d repeticoes): %.4f ms\n",
+           REPETICOES, total / REPETICOES);
+    printf("Min: %.4f ms | Max: %.4f ms\n", menor, maior);
 
     /* Descobre a pasta do .exe: obtém o caminho completo do executável
        (independe do diretório de trabalho atual) */
@@ -163,6 +173,15 @@ int main(int argc, char *argv[])
     fclose(fp);
 
     printf("Resultado salvo em:\n%s\n", outputPath);
+
+    /* Pico de RAM do processo inteiro (código, pilha, buffers e bibliotecas),
+       não apenas do filtro. O texto "Pico de RAM" é lido pelo benchmark.ps1 */
+    PROCESS_MEMORY_COUNTERS pmc;
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+        printf("Pico de RAM do processo (Windows): %.2f KB (%zu bytes)\n",
+               pmc.PeakWorkingSetSize / 1024.0,
+               (size_t)pmc.PeakWorkingSetSize);
+    }
 
     return 0;
 }
