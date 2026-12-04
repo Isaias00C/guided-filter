@@ -85,7 +85,104 @@ Em [filter.c](filter.c), cada pixel percorre `(2r+1)²` janelas, e cada janela s
 
 Para uma imagem 45×45 com `r = 2`: 2025 × 25 × 25 = **1.265.625 leituras de pixel**.
 
-## 8. Próximos passos
+## 8. Melhorias de código
 
+Estas melhorias mudam o algoritmo, não as opções de compilação. **Ainda não foram aplicadas ao [filter.c](filter.c).**
+
+### 8.1. Como o algoritmo atual funciona
+
+1. Para cada janela de lado `2r+1`, calcula a média e a variância e, a partir delas, `a = var / (var + eps8)` e `b = mean × (1 − a)`.
+2. Para cada pixel de saída, faz a média dos `a` e `b` das `(2r+1)²` janelas ao redor e calcula `q = média(a) × I + média(b)`.
+
+Cada pixel filtrado depende de uma região maior que o kernel, de lado `4r+1`. Com `r = 2`, o kernel é 5×5, mas são usados pixels de uma região **9×9** (81 pixels). Por isso o [main.c](main.c) usa margem de `2 * RADIUS` nos blocos.
+
+### 8.2. Problema principal: `a` e `b` são recalculados sem necessidade
+
+> **Os valores de `a` e `b` de uma janela dependem apenas da posição do centro dela, mas o código atual os calcula de novo para cada pixel de saída que usa essa janela. Com `r = 2`, o mesmo par `(a, b)` é calculado cerca de 25 vezes.**
+
+Os pixels vizinhos `P1` e `P2` compartilham 20 das 25 janelas:
+
+```
+centros das janelas usadas por P1:   [ 1 2 3 4 5 ]
+centros das janelas usadas por P2:     [ 2 3 4 5 6 ]
+                                         ^^^^^^^
+                                         calculadas de novo para P2
+```
+
+Cada recálculo repete 25 leituras de pixel, 25 multiplicações para `I²` e 3 divisões em `float`.
+
+| Imagem (`r = 2`) | Cálculos de `(a, b)` hoje | Necessários | Desnecessários |
+|---|---|---|---|
+| 45×45 | 50.625 | 2.025 | 48.600 (96%) |
+| Bloco 35×35 | 30.625 | 1.225 | 29.400 (96%) |
+| 512×512 | 6.553.600 | 262.144 | 6.291.456 (96%) |
+
+### 8.3. Melhoria 1: calcular `a` e `b` uma única vez e guardar
+
+Usar memória para não repetir contas, separando o filtro em duas passadas:
+
+```c
+static float map_a[MAX_PIXELS];
+static float map_b[MAX_PIXELS];
+
+/* Passada 1: cada janela é calculada uma única vez */
+for (y = 0; y < rows; y++)
+    for (x = 0; x < cols; x++) {
+        /* soma I e I² na janela centrada em (y, x) */
+        /* calcula mean, variance, a e b            */
+        map_a[y * cols + x] = a;
+        map_b[y * cols + x] = b;
+    }
+
+/* Passada 2: apenas lê os valores já prontos */
+for (y = 0; y < rows; y++)
+    for (x = 0; x < cols; x++) {
+        /* soma map_a e map_b nas posições ao redor, com reflectIndex */
+        /* q = mean_a * I + mean_b                                    */
+    }
+```
+
+- Centros fora da imagem são refletidos para dentro dela, então mapas de `rows × cols` são suficientes.
+- O custo por pixel cai de `(2r+1)⁴` para cerca de `2 × (2r+1)²`.
+- Memória extra: `2 × linhas × colunas × 4` bytes, ou seja, cerca de 16 KB para 45×45, 10 KB para um bloco 35×35 e 2 MB para 512×512.
+
+### 8.4. Melhoria 2: somas deslizantes
+
+Janelas vizinhas compartilham quase todos os pixels. Em vez de somar tudo de novo, atualiza-se a soma anterior:
+
+```
+soma_nova = soma_antiga + coluna_que_entra − coluna_que_sai
+```
+
+Cada coluna também mantém sua soma, atualizada com um pixel que entra e um que sai. Aplica-se a `I`, `I²`, `a` e `b`, e o custo passa a não depender do raio.
+
+Para economizar memória, basta guardar `2r+1` linhas de `a` e `b` (5 linhas com `r = 2`), em vez dos mapas completos: cerca de 2,5 KB para 45 colunas e 28 KB para 512 colunas. Isso também permitiria processar a imagem linha a linha, sem blocos. Essa variante com buffer de linhas ainda não foi implementada nem medida.
+
+### 8.5. Ajustes menores
+
+- Pré-calcular `1/N` e trocar divisões por multiplicações.
+- Usar uma tabela de índices refletidos, ou tratar as bordas em laços separados do miolo.
+- Nos blocos do [main.c](main.c), calcular `a` e `b` só no miolo mais `r` (31×31) e a saída só no miolo (27×27). Hoje são filtrados 361 × 35² = 442.225 pixels para uma imagem de 262.144 (1,69 vez o necessário).
+
+Esses ajustes não foram medidos separadamente. Mudar a ordem das contas em `float` pode alterar alguns pixels em 1 nível de cinza.
+
+### 8.6. Resultados com protótipos
+
+Protótipos feitos fora do repositório, compilados com `-O2`, `eps = 0.01`. Os valores são o melhor tempo entre as repetições, por isso não se comparam diretamente com as médias da seção 4. A imagem 45×45 é um recorte da Lena, e a 512×512 foi filtrada inteira, sem blocos.
+
+| Imagem e raio | Atual | Melhoria 1 (guardar `a` e `b`) | Melhoria 2 (somas deslizantes, mapas completos) |
+|---|---|---|---|
+| 45×45, `r = 2` | 2,07 ms | 0,098 ms (21×) | 0,013 ms (cerca de 150×) |
+| 512×512, `r = 1` | 40,7 ms | 5,2 ms (8×) | 1,57 ms (26×) |
+| 512×512, `r = 2` | 289 ms | 12,4 ms (23×) | 1,54 ms (cerca de 190×) |
+| 512×512, `r = 4` | 3.560 ms | 53 ms (67×) | 1,45 ms (cerca de 2.400×) |
+
+- **Melhoria 1:** saída idêntica à atual em todos os casos testados.
+- **Melhoria 2:** saída idêntica em 45×45. Em 512×512, entre 7 e 27 pixels diferiram em 1 nível de cinza, provavelmente pelo erro acumulado nas somas em `float` combinado com o truncamento final.
+
+## 9. Próximos passos
+
+- Implementar a melhoria 1 no [filter.c](filter.c), comparar a saída com a atual e repetir o benchmark.
+- Implementar a melhoria 2 com buffer de linhas e testar ponto fixo para `a` e `b`.
 - Medir o tempo com `radius` igual a 1, 2, 3 e 4 e comparar o crescimento com `(2r+1)⁴`.
 - Repetir a medição na placa de destino, com um timer ou contador de ciclos, e medir ali a RAM do filtro.
