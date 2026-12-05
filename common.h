@@ -16,9 +16,9 @@
    (por exemplo, amostras de 480x640 e 640x480). */
 
 /* Altura máxima da imagem, em pixels (linhas) */
-#define MAX_ROWS   45
+#define MAX_ROWS   80
 /* Largura máxima da imagem, em pixels (colunas) */
-#define MAX_COLS   45
+#define MAX_COLS   80
 /* Total máximo de pixels; define o tamanho dos buffers estáticos */
 #define MAX_PIXELS (MAX_ROWS * MAX_COLS)
 

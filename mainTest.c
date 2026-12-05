@@ -6,19 +6,24 @@
  * suavização que preserva bordas).
  *
  * Fluxo geral:
- *   1. Lê uma imagem PGM (45x45) passada pela linha de comando.
- *   2. Aplica o guidedFilterSelf com os parâmetros radius e eps,
+ *   1. Lê uma imagem PGM (80x80) passada pela linha de comando.
+ *   2. Aplica o filtro escolhido com os parâmetros radius e eps,
  *      medindo o tempo de execução apenas do filtro (após um aquecimento).
  *   3. Grava a imagem filtrada em PGM (P2) na mesma pasta do executável.
  *   4. Mostra o pico de RAM do processo.
  *
  * Uso:
- *   programa.exe <imagem_entrada.pgm> <imagem_saida.pgm>
+ *   programa.exe <imagem_entrada.pgm> <imagem_saida.pgm> [original|melhorado]
+ *
+ *   original  - guidedFilterSelf, de filter.c (padrão)
+ *   melhorado - guidedFilterSelfMelhorado, de filter_melhorado.c
+ *               (menos tempo, mais memória)
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 #include <windows.h>   /* GetModuleFileNameA e MAX_PATH (específicos do Windows) */
 #include <psapi.h>     /* GetProcessMemoryInfo (compilar com -lpsapi) */
 
@@ -53,6 +58,17 @@ int guidedFilterSelf(const uint8_t *src,
                      int rows,
                      int cols);
 
+/* Mesmos parâmetros e retorno, implementado em filter_melhorado.c */
+int guidedFilterSelfMelhorado(const uint8_t *src,
+                              uint8_t *dest,
+                              int radius,
+                              float eps,
+                              int rows,
+                              int cols);
+
+/* Ponteiro para qualquer um dos dois filtros */
+typedef int (*Filtro)(const uint8_t *, uint8_t *, int, float, int, int);
+
 int main(int argc, char *argv[])
 {
     FILE *fp;
@@ -71,11 +87,25 @@ int main(int argc, char *argv[])
     char outputPath[MAX_PATH];  /* caminho final do arquivo de saída */
 
     /* Uso:
-       programa.exe "C:\caminho\imagem.pgm" saida.pgm
-       São esperados exatamente 2 argumentos (entrada e saída), além do nome do programa.
+       programa.exe "C:\caminho\imagem.pgm" saida.pgm melhorado
+       Entrada e saída são obrigatórias; o filtro é opcional.
     */
-    if (argc != 3) {
-        printf("Uso: %s <imagem_entrada.pgm> <imagem_saida.pgm>\n", argv[0]);
+    if (argc != 3 && argc != 4) {
+        printf("Uso: %s <imagem_entrada.pgm> <imagem_saida.pgm> [original|melhorado]\n",
+               argv[0]);
+        return 1;
+    }
+
+    /* Escolhe o filtro pelo terceiro argumento */
+    const char *nomeFiltro = (argc == 4) ? argv[3] : "original";
+    Filtro filtro;
+
+    if (strcmp(nomeFiltro, "original") == 0) {
+        filtro = guidedFilterSelf;
+    } else if (strcmp(nomeFiltro, "melhorado") == 0) {
+        filtro = guidedFilterSelfMelhorado;
+    } else {
+        printf("Filtro desconhecido: %s (use original ou melhorado)\n", nomeFiltro);
         return 1;
     }
 
@@ -91,19 +121,20 @@ int main(int argc, char *argv[])
        Obs.: ReadPGM já fecha o arquivo internamente. */
     ReadPGM(fp, input, &rows, &cols);
 
-    /* Verifica o tamanho: este teste só aceita imagens 45x45
+    /* Verifica o tamanho: este teste só aceita imagens 80x80
        (compatível com MAX_ROWS/MAX_COLS definidos em common.h) */
-    if (rows != 45 || cols != 45) {
-        printf("Erro: imagem deve ser 45x45.\n");
+    if (rows != 80 || cols != 80) {
+        printf("Erro: imagem deve ser 80x80.\n");
         return 1;
     }
 
     /* Mostra os parâmetros utilizados na execução */
+    printf("Filtro: %s\n", nomeFiltro);
     printf("Imagem: %dx%d\n", rows, cols);
     printf("Radius: %d\n", radius);
     printf("Eps: %.4f\n", eps);
 
-    /* Aplica o self-guided filter várias vezes e mede apenas o tempo do
+    /* Aplica o filtro escolhido várias vezes e mede apenas o tempo do
        algoritmo: leitura, escrita de arquivo e printf ficam fora da medição.
        Cada repetição filtra a mesma input e sobrescreve output. */
     LARGE_INTEGER freq, inicio, fim;
@@ -113,14 +144,14 @@ int main(int argc, char *argv[])
 
     /* Aquecimento: uma execução fora da medição, para carregar código e
        dados no cache antes de cronometrar */
-    if (guidedFilterSelf(input, output, radius, eps, rows, cols) != 0) {
+    if (filtro(input, output, radius, eps, rows, cols) != 0) {
         printf("Erro no Guided Filter.\n");
         return 1;
     }
 
     for (int i = 0; i < REPETICOES; i++) {
         QueryPerformanceCounter(&inicio);
-        int status = guidedFilterSelf(input, output, radius, eps, rows, cols);
+        int status = filtro(input, output, radius, eps, rows, cols);
         QueryPerformanceCounter(&fim);
 
         /* Retorno diferente de zero indica falha (parâmetros inválidos, por exemplo). */

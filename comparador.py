@@ -7,6 +7,7 @@ import cv2
 for i in range(1, 13):
     output_actual = cv2.imread(f"images_pgm_c_filtradas/resultado{i:02d}.pgm", cv2.IMREAD_GRAYSCALE)
     output_expected = cv2.imread(f"images_pgm_py_filtradas/resultado{i:02d}.pgm", cv2.IMREAD_GRAYSCALE)
+    mask = output_expected != output_actual
 
     if output_expected.shape != output_actual.shape:
         print("Diferentes: dimensões distintas")
@@ -15,7 +16,6 @@ for i in range(1, 13):
     elif np.array_equal(output_expected, output_actual):
         print("As imagens são idênticas pixel a pixel")
     else:
-        mask = output_expected != output_actual
         n_diff = mask.sum()
         print(f"Diferentes: {n_diff} pixels ({100 * n_diff / mask.size:.4f}% do total)")
 
